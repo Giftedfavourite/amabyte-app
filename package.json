@@ -1,0 +1,14 @@
+{
+  "name": "amabyte-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AmaByte white-label food delivery app (Figma node 4110:5426, 76 screens) with per-client storefronts",
+  "scripts": {
+    "start": "node server.cjs",
+    "build": "node scripts/build.cjs",
+    "preview": "node server.cjs --dist",
+    "apk": "bash scripts/build-apk.sh",
+    "build:glorious-kitchen": "node scripts/build.cjs --client=glorious-kitchen --out=dist-glorious-kitchen",
+    "apk:glorious-kitchen": "bash scripts/build-apk.sh --client=glorious-kitchen"
+  }
+}

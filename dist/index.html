@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en-NG">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03045E">
+<title>AmaByte — Food Delivery App</title>
+<link rel="icon" type="image/png" sizes="64x64" href="assets/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<meta name="description" content="AmaByte — Food Delivery: Where hunger meets speed">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="AmaByte">
+<script>window.APP_DEFAULT = true;</script>
+</head>
+<body>
+<div class="shell" id="shell">
+  <div class="rail-scrim" id="railScrim"></div>
+
+  <aside class="rail" id="rail" aria-label="Screen navigator">
+    <div class="rail-head">
+      <div class="brand">
+        <div class="brand-mark" id="brandMark"></div>
+        <div>
+          <h1 id="brandName">AmaByte</h1>
+          <span id="brandSub">Food Delivery App · Figma 4110:5426</span>
+        </div>
+      </div>
+      <label class="rail-search">
+        <svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="railSearch" type="search" placeholder="Filter 76 screens…" autocomplete="off">
+      </label>
+    </div>
+    <nav class="rail-list" id="railList"></nav>
+  </aside>
+
+  <main class="stage">
+    <header class="topbar">
+      <button class="tb-menu" id="tbMenu" aria-label="Open screens list">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="tb-title">
+        <span class="tb-chip" id="tbNum">#00</span>
+        <b id="tbName">Splash</b>
+        <span id="tbGroup">Get Started &amp; Auth</span>
+      </div>
+      <button class="tb-arrow" id="tbPrev" aria-label="Previous screen" title="Previous screen (←)">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <button class="tb-arrow" id="tbNext" aria-label="Next screen" title="Next screen (→)">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <button class="tb-btn" id="tbBoard" title="Toggle board of all 76 screens">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span class="lbl">Board view</span>
+      </button>
+      <button class="tb-btn primary" id="tbReset" title="Reset demo data">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+        <span class="lbl">Reset demo</span>
+      </button>
+    </header>
+
+    <div class="stage-body" id="stageBody">
+      <div class="focus-view" id="focusView">
+        <div class="phone-area">
+          <div class="phone-fit" id="phoneFit">
+            <div class="phone" id="phone">
+              <div class="island"></div>
+              <div class="screen-host" id="screenHost"></div>
+              <div class="toast" id="toast"></div>
+            </div>
+          </div>
+          <div class="phone-note">Interactive prototype — every button, tab and form works.</div>
+        </div>
+        <aside class="meta-card" id="metaCard"></aside>
+      </div>
+
+      <div class="board-view" id="boardView" hidden>
+        <div class="board-head">
+          <div>
+            <h2>All 76 screens</h2>
+            <p>AmaByte mobile flow · click any screen to open it in the interactive phone.</p>
+          </div>
+          <button class="tb-btn primary" id="tbFocus">
+            <svg class="ic" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18.5h2"/></svg>
+            Open phone view
+          </button>
+        </div>
+        <div class="board-grid" id="boardGrid"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>window.CLIENT_ID = 'amabyte';</script>
+<script>(function () { var g = (location.search.match(/[?&]client=([a-z0-9-]+)/i) || [])[1] || window.CLIENT_ID || 'amabyte'; document.write('<script src="clients/' + g.toLowerCase() + '.js"><\/script>'); })();</script>
+<script src="js/core.js"></script>
+<script src="js/views-auth.js"></script>
+<script src="js/views-menu.js"></script>
+<script src="js/views-orders.js"></script>
+<script src="js/views-profile.js"></script>
+<script src="js/app.js"></script>
+<script>
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "id": "./",
+  "name": "Glorious Kitchen — Cakes & Confectioneries · Streetfood",
+  "short_name": "Glorious Kitchen",
+  "description": "The difference is in the taste. Browse menus, order food and track delivery.",
+  "start_url": "./index.html?app=1",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#03045E",
+  "theme_color": "#0077B6",
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

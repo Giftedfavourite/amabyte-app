@@ -1,0 +1,9 @@
+# Local build outputs / secrets / OS junk
+android/build/
+android/keystore/
+release/
+.vercel/
+node_modules/
+*.idsig
+.DS_Store
+Thumbs.db
