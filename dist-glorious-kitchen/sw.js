@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2157e0bc81';
+const VERSION = 'v8c0a4fc0f5';
 const CACHE = 'glorious-kitchen-' + VERSION;
 const PRECACHE = [
   "./",
@@ -59,7 +59,8 @@ const PRECACHE = [
   "./js/views-orders.js",
   "./js/views-profile.js",
   "./manifest.webmanifest",
-  "./styles.css"
+  "./styles.css",
+  "./vercel.json"
 ];
 
 self.addEventListener('install', e => {

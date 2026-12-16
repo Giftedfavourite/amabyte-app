@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v1d6c3c17a8';
+const VERSION = 'vc937df105a';
 const CACHE = 'amabyte-' + VERSION;
 const PRECACHE = [
   "./",
@@ -59,7 +59,8 @@ const PRECACHE = [
   "./js/views-orders.js",
   "./js/views-profile.js",
   "./manifest.webmanifest",
-  "./styles.css"
+  "./styles.css",
+  "./vercel.json"
 ];
 
 self.addEventListener('install', e => {

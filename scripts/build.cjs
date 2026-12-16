@@ -71,6 +71,8 @@ const manifest = {
   ],
 };
 fs.writeFileSync(path.join(DIST, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
+// Static-only: tells Vercel (Root Directory = this folder) to use the "Other" preset instead of wrapping anything as a function.
+fs.writeFileSync(path.join(DIST, 'vercel.json'), JSON.stringify({ framework: null }, null, 2) + '\n');
 
 const headTags = `<meta name="description" content="${escHtml(`${NAME} — ${SUB}: ${TAGLINE || 'browse, order and track food delivery.'}`)}">
 <link rel="manifest" href="manifest.webmanifest">
