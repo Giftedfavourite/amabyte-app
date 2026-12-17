@@ -7,8 +7,8 @@
   /* Real backend (Supabase): create a free project at supabase.com, run supabase/schema.sql in its SQL Editor,
      then paste the Project URL and the "anon public" key below and rebuild. See README → "Real orders, accounts & admin". */
   window.BACKEND = {
-    url: '',
-    anonKey: '',
+    url: 'https://bgljxdcqckuocyyqmmsw.supabase.co',
+    anonKey: 'sb_publishable_ouH-cnyW5awIizHTSuFXdw_5UDOUx_a',
   };
 
   window.CLIENT = {

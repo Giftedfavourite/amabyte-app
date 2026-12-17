@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 've035cf80b5';
+const VERSION = 'vcdcb5889c5';
 const CACHE = 'glorious-kitchen-' + VERSION;
 const PRECACHE = [
   "./",
