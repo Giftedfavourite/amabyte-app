@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
+        // The app is bundled as file:// pages; allow them to call the online backend (Supabase, https).
+        s.setAllowUniversalAccessFromFileURLs(true);
         s.setAllowContentAccess(false);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);

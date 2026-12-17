@@ -179,6 +179,10 @@ function render() {
     if (keep && prev) scr.querySelectorAll(sel).forEach((el, i) => { if (saved[i] != null) el.scrollTop = saved[i]; });
   }
   if (s.view === 'chat') scrollChat();
+  if (BACKEND_ON && state.user.email) {
+    const stale = state.orders !== null && Date.now() - (state.ordersAt || 0) > 15000;
+    if ((s.view === 'orders' && !state.ordersError && (state.orders === null || stale)) || ((s.view === 'history' || s.view === 'orderdetails') && state.orders === null && !state.ordersError)) loadOrders(state.orders !== null);
+  }
   refreshChrome();
 }
 
@@ -328,14 +332,72 @@ function syncPwUI() {
   }
 }
 
+/* ---------------- cloud session & orders ---------------- */
+const ORDERS_VIEWS = ['orders', 'history', 'orderdetails', 'cancel', 'cancelledResult', 'tracking'];
+
+function userFromSession(s) {
+  const u = (s && s.user) || {};
+  const m = u.user_metadata || {};
+  const fallback = u.email ? String(u.email).split('@')[0] : '';
+  return { name: m.name || m.full_name || fallback, email: u.email || '', phone: m.phone || '', dob: m.dob || '' };
+}
+
+function afterAuth(s) {
+  state.user = userFromSession(s);
+  state.orders = null;
+  state.ordersAt = 0;
+  state.ordersError = '';
+  state.isAdmin = false;
+  if (!BACKEND_ON) return Promise.resolve();
+  return Cloud.checkAdmin().then(ok => { state.isAdmin = !!ok; }).catch(() => { state.isAdmin = false; });
+}
+
+function loadOrders(force) {
+  if (!BACKEND_ON || !state.user.email) return Promise.resolve();
+  if (state.ordersLoading) return state.ordersLoading;
+  if (state.orders !== null && !force) return Promise.resolve();
+  state.ordersError = '';
+  const p = Cloud.myOrders().then(list => {
+    state.ordersLoading = null;
+    state.orders = Array.isArray(list) ? list : [];
+    state.ordersAt = Date.now();
+    if (ORDERS_VIEWS.includes(SCR[state.screen].view)) rerender();
+  }).catch(err => {
+    state.ordersLoading = null;
+    state.ordersError = (err && err.message) || 'Please check your connection and try again.';
+    if (ORDERS_VIEWS.includes(SCR[state.screen].view)) rerender();
+  });
+  state.ordersLoading = p;
+  return p;
+}
+
+function latestOrderCode() {
+  const list = realOrders();
+  if (list.length && list[0].code) return list[0].code;
+  return state.lastOrder && state.lastOrder.no ? state.lastOrder.no : '';
+}
+
+function resetToGuest(screen, msg) {
+  state = freshState();
+  state.screen = screen;
+  state.dir = 'fade';
+  closeRail();
+  render();
+  if (msg) showToast(msg);
+}
+
 /* ---------------- chat ---------------- */
 let chatTimer = null;
 function botReply(text) {
   const t = text.toLowerCase();
+  const code = latestOrderCode();
+  const ref = code ? `#${code}` : 'your order';
   if (/cancel/.test(t)) return 'I can help with that. Open My Orders, tap Cancel Order and pick a reason — your refund will follow within 3–5 business days.';
   if (/refund/.test(t)) return 'Refunds are sent back to your original payment method within 3–5 business days. You can track it from Order History.';
-  if (/pay|card|charge|bill/.test(t)) return "I'm sorry about the payment trouble. Please check your card details under Payment Methods and try again.";
-  if (/order|where|track|deliver|late|time/.test(t)) return 'Your order #0094702 is on the way and should arrive in about 12 minutes. You can follow the courier on the Live Tracking screen.';
+  if (/pay|card|charge|bill/.test(t)) return "I'm sorry about the payment trouble. Please check your payment details under Payment Methods and try again.";
+  if (/order|where|track|deliver|late|time/.test(t)) return code
+    ? `Your order ${ref} is being prepared and should arrive in about 25 minutes. You can follow it in My Orders.`
+    : 'You have no active order right now — browse the menu and we will get your food on the way.';
   return "Thanks for your message! I've shared it with the team and we'll get back to you shortly.";
 }
 
@@ -361,8 +423,11 @@ const H = {
     if (el.dataset.idx != null) params.idx = +el.dataset.idx;
     if (el.dataset.tab) params.tab = el.dataset.tab;
     if (el.dataset.cat != null) params.cat = +el.dataset.cat;
+    if (el.dataset.order) params.order = el.dataset.order;
     closeRail();
-    go(+el.dataset.id, params);
+    const id = +el.dataset.id;
+    if (id === 15 && el.dataset.order) state.cancelOrderId = el.dataset.order;
+    go(id, params);
   },
   back() { closeRail(); if (!back()) go(11); },
   nav(el) {
@@ -384,13 +449,65 @@ const H = {
   'toggle-pw'() { state.ui.showPw = !state.ui.showPw; rerender(); },
   'toggle-remember'() { state.ui.remember = !state.ui.remember; rerender(); },
   'login-go'() {
-    const idVal = (state.form['login.id'] || 'chinedu.okafor@example.com').trim();
-    showToast(idVal.includes('@') ? 'Welcome back!' : 'Welcome back!');
-    go(11);
+    const email = (state.form['login.id'] || '').trim();
+    const pw = state.form['login.pw'] || '';
+    if (!BACKEND_ON) {
+      showToast(email.includes('@') ? 'Welcome back!' : 'Welcome back!');
+      go(11);
+      return;
+    }
+    if (state.busy) return;
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showToast('Enter the email address you signed up with');
+    if (!pw) return showToast('Enter your password');
+    state.busy = 'login';
+    rerender();
+    Cloud.signIn(email, pw, state.ui.remember !== false).then(s => afterAuth(s).then(() => {
+      state.busy = null;
+      const first = (state.user.name || '').split(' ')[0];
+      showToast(first ? `Welcome back, ${first}!` : 'Welcome back!');
+      const dest = state.returnTo || 11;
+      state.returnTo = null;
+      go(dest, null, { dir: 'fade' });
+    })).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
   },
-  'social-login'() { showToast('Signed in successfully'); go(11, null, { dir: 'fade' }); },
+  'forgot-pw'() {
+    const email = (state.form['login.id'] || '').trim();
+    if (!BACKEND_ON) return go(29);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showToast('Enter your email above first, then tap Forgot Password');
+    if (state.busy) return;
+    state.busy = 'forgot';
+    rerender();
+    Cloud.recover(email).then(() => {
+      state.busy = null;
+      rerender();
+      showToast('Password reset link sent — check your email');
+    }).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
+  },
+  'social-login'() {
+    if (BACKEND_ON) return showToast('Use your email and password to log in');
+    showToast('Signed in successfully');
+    go(11, null, { dir: 'fade' });
+  },
   'signup-go'() {
     const f = state.form, u = state.user;
+    if (BACKEND_ON) {
+      const name = (f['signup.name'] || '').trim(), email = (f['signup.email'] || '').trim(), phone = (f['signup.phone'] || '').trim(), pw = f['signup.pw'] || '';
+      if (!name) return showToast('Enter your full name');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showToast('Enter a valid email address');
+      if (digits(phone).length < 10) return showToast('Enter a valid mobile number');
+      if (pw && pw.length < 8) return showToast('Password must be at least 8 characters');
+      if (pw && !f['setpw.pw']) f['setpw.pw'] = pw;
+      go(8);
+      return;
+    }
     if ((f['signup.pw'] || '').length && f['signup.pw'].length < 8) return showToast('Password must be at least 8 characters');
     if (f['signup.name'] && f['signup.name'].trim()) u.name = f['signup.name'].trim();
     if (f['signup.email'] && f['signup.email'].trim()) u.email = f['signup.email'].trim();
@@ -401,12 +518,54 @@ const H = {
     go(8);
   },
   'setpw-go'() {
-    const pw = state.form['setpw.pw'] || '', cf = state.form['setpw.cf'] || '';
+    const f = state.form;
+    const pw = f['setpw.pw'] || f['signup.pw'] || '', cf = f['setpw.cf'] || '';
     if (pw.length < 8) return showToast('Use at least 8 characters');
     if (!/[A-Z]/.test(pw) || !/[0-9]/.test(pw)) return showToast('Add an uppercase letter and a number');
     if (pw !== cf) return showToast('Passwords do not match');
-    showToast('Password created');
-    go(9);
+    if (!BACKEND_ON) { showToast('Password created'); go(9); return; }
+    if (state.busy) return;
+    if (state.pwReset) {
+      state.busy = 'pw';
+      rerender();
+      Cloud.updateUser({ password: pw }).then(() => {
+        state.busy = null;
+        state.pwReset = false;
+        delete f['setpw.pw']; delete f['setpw.cf'];
+        showToast('Password updated — you are logged in');
+        go(11, null, { dir: 'fade' });
+      }).catch(err => {
+        state.busy = null;
+        rerender();
+        showToast(Cloud.friendly(err));
+      });
+      return;
+    }
+    const email = (f['signup.email'] || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Enter a valid email address'); go(7); return; }
+    const meta = { name: (f['signup.name'] || '').trim(), phone: (f['signup.phone'] || '').trim(), dob: (f['signup.dob'] || '').trim() };
+    state.busy = 'signup';
+    rerender();
+    Cloud.signUp(email, pw, meta).then(res => {
+      if (res.session) {
+        return afterAuth(res.session).then(() => {
+          state.busy = null;
+          ['signup.name', 'signup.pw', 'signup.email', 'signup.phone', 'signup.dob', 'setpw.pw', 'setpw.cf'].forEach(k => delete f[k]);
+          showToast('Account created — welcome!');
+          const dest = state.returnTo || 11;
+          state.returnTo = null;
+          go(dest, null, { dir: 'fade' });
+        });
+      }
+      state.busy = null;
+      ['signup.name', 'signup.pw', 'signup.email', 'signup.phone', 'signup.dob', 'setpw.pw', 'setpw.cf'].forEach(k => delete f[k]);
+      showToast('Account created — check your email to confirm, then log in');
+      go(5, null, { dir: 'fade' });
+    }).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
   },
   'fp-use'() { go(10); },
 
@@ -464,38 +623,137 @@ const H = {
   /* checkout */
   'pay-now'() {
     if (!state.cart.length) return showToast('Your cart is empty');
-    const t = cartTotals(), first = state.cart[0], d = DISHES[first.id];
+    if (state.busy) return;
+    if (!BACKEND_ON) {
+      const t = cartTotals(), first = state.cart[0], d = DISHES[first.id];
+      const addr = state.addresses[state.address];
+      state.lastOrder = {
+        no: '0094711',
+        lines: state.cart.map(it => { const x = DISHES[it.id]; return { name: x.name, qty: it.qty, opt: it.opt || '', total: cartUnit(it) * it.qty }; }),
+        t, addr: addr ? addr.line : '',
+      };
+      state.ordersActive.unshift({
+        dish: first.id, name: state.cart.length > 1 ? `${d.name} + ${state.cart.length - 1} more` : d.name,
+        price: t.total, qty: 1, img: d.img, date: 'Just now', note: 'Order placed · Preparing', status: 'active',
+      });
+      state.cart = [];
+      showToast('Payment successful');
+      go(36);
+      return;
+    }
+    if (!state.user.email) {
+      state.returnTo = 35;
+      showToast('Log in or create an account to place your order');
+      go(5);
+      return;
+    }
+    const t = cartTotals();
     const addr = state.addresses[state.address];
-    state.lastOrder = {
-      no: '0094711',
-      lines: state.cart.map(it => { const x = DISHES[it.id]; return { name: x.name, qty: it.qty, opt: it.opt || '', total: cartUnit(it) * it.qty }; }),
-      t, addr: addr ? addr.line : '',
-    };
-    state.ordersActive.unshift({
-      dish: first.id, name: state.cart.length > 1 ? `${d.name} + ${state.cart.length - 1} more` : d.name,
-      price: t.total, qty: 1, img: d.img, date: 'Just now', note: 'Order placed · Preparing', status: 'active',
+    const pm = PAY_METHODS[state.payMethod] || PAY_METHODS[0] || { key: 'delivery', name: 'Pay on Delivery' };
+    const items = state.cart.map(it => {
+      const d = DISHES[it.id], unit = cartUnit(it);
+      return { id: it.id, name: d.name, qty: it.qty, opt: it.opt || '', optPrice: it.optPrice || 0, unit, total: unit * it.qty, img: d.img };
     });
-    state.cart = [];
-    showToast('Payment successful');
-    go(36);
+    const addrText = addr ? [`${addr.label}${addr.tag ? ' · ' + addr.tag : ''}`, addr.line].filter(Boolean).join(' — ') : '';
+    const payload = {
+      client_id: CLIENT.id,
+      user_id: Cloud.userId(),
+      customer_name: state.user.name || 'Customer',
+      customer_email: state.user.email,
+      customer_phone: state.user.phone || '',
+      address: addrText || 'Address to be confirmed',
+      note: '',
+      payment_method: `${pm.name}${pm.key === 'visa' && state.card ? ' •••• ' + state.card.last4 : ''}`,
+      items, subtotal: t.sub, vat: t.tax, delivery: t.del, total: t.total,
+    };
+    state.busy = 'order';
+    rerender();
+    Cloud.createOrder(payload).then(created => {
+      state.busy = null;
+      if (Array.isArray(state.orders)) state.orders.unshift(created); else { state.orders = [created]; state.ordersAt = Date.now(); }
+      state.lastOrder = {
+        id: created.id, no: created.code || '',
+        lines: items.map(i => ({ name: i.name, qty: i.qty, opt: i.opt, total: i.total })),
+        t, addr: addr ? addr.line : '', payment: payload.payment_method,
+        name: payload.customer_name, phone: payload.customer_phone,
+      };
+      state.cancelOrderId = created.id;
+      state.cart = [];
+      showToast(`Order ${created.code || ''} placed`.replace(/\s+/g, ' ').trim());
+      go(36);
+    }).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
   },
 
   /* orders */
-  'orders-tab'(el) { state.params = { tab: el.dataset.tab }; rerender(); },
+  'orders-tab'(el) {
+    state.params = { tab: el.dataset.tab };
+    rerender();
+    if (BACKEND_ON && state.user.email) loadOrders(true);
+  },
+  'refresh-orders'() {
+    state.ordersError = '';
+    rerender();
+    loadOrders(true);
+  },
   'cancel-reason'(el) { state.ui.cancelReason = +el.dataset.i; rerender(); },
   'cancel-submit'(el) {
-    if (state.ordersActive.length) {
-      const o = state.ordersActive.shift();
-      state.cancelledExtra.unshift({ ...o, status: 'cancelled', note: 'Cancelled by you', date: 'Just now' });
+    const dest = el.dataset.yellow === '1' ? 71 : 16;
+    if (!BACKEND_ON) {
+      if (state.ordersActive.length) {
+        const o = state.ordersActive.shift();
+        state.cancelledExtra.unshift({ ...o, status: 'cancelled', note: 'Cancelled by you', date: 'Just now' });
+      }
+      showToast('Order cancelled');
+      go(dest);
+      return;
     }
-    showToast('Order cancelled');
-    go(el.dataset.yellow === '1' ? 71 : 16);
+    if (state.busy) return;
+    const list = realOrders();
+    const id = el.dataset.order || state.cancelOrderId || (list.find(o => ['new', 'preparing'].includes(o.status)) || {}).id;
+    const target = list.find(o => o.id === id);
+    if (!target) { showToast('No active order to cancel'); go(14); return; }
+    const extra = (state.form['cancel.note'] || '').trim();
+    const reason = `${CANCEL_REASONS[state.ui.cancelReason ?? 0] || 'Cancelled by customer'}${extra ? ' — ' + extra : ''}`;
+    state.busy = 'cancel';
+    rerender();
+    Cloud.cancelOrder(id, reason).then(updated => {
+      state.busy = null;
+      delete state.form['cancel.note'];
+      if (!updated) {
+        showToast('This order can no longer be cancelled — it is already on its way');
+        state.orders = null;
+        go(14);
+        return;
+      }
+      const idx = state.orders.findIndex(o => o.id === id);
+      if (idx >= 0) state.orders[idx] = updated;
+      const card = orderToCard(updated);
+      state.cancelledExtra.unshift(Object.assign({}, card, { total: card.price, price: card.price, qty: 1 }));
+      showToast('Order cancelled');
+      go(dest);
+    }).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
   },
   'rate'(el) { state.ui.rating = +el.dataset.n; rerender(); },
   'review-cancel'() { if (!back()) go(17); },
   'review-submit'() { showToast('Thanks for your review!'); go(17); },
   'rate-delivery'(el) { state.ui.deliveryRating = +el.dataset.n; rerender(); },
   'reorder'(el) {
+    if (el.dataset.order && BACKEND_ON) {
+      const raw = realOrders().find(o => o.id === el.dataset.order);
+      if (raw && addOrderToCart(raw)) {
+        showToast('Items added to cart');
+        go(33);
+        return;
+      }
+    }
     const id = el.dataset.dish, qty = +(el.dataset.qty || 1);
     if (!DISHES[id]) return;
     addToCart(id, qty);
@@ -503,9 +761,14 @@ const H = {
     go(33);
   },
   'reorder-order'(el) {
-    const h = HISTORY[+el.dataset.idx || 0];
+    const list = BACKEND_ON ? realOrders().filter(o => o.status === 'delivered' || o.status === 'cancelled').map(orderToHistory) : HISTORY;
+    const h = list[+el.dataset.idx || 0];
     if (!h) return;
-    h.items.forEach(it => addToCart(it.dish, it.qty));
+    if (h.raw) {
+      if (!addOrderToCart(h.raw)) return showToast('Those dishes are no longer on the menu');
+    } else {
+      h.items.forEach(it => addToCart(it.dish, it.qty));
+    }
     showToast('Items added to cart');
     go(33);
   },
@@ -513,9 +776,31 @@ const H = {
   /* profile, addresses, payments */
   'profile-save'() {
     const f = state.form, u = state.user;
-    ['name', 'dob', 'email', 'phone'].forEach(k => { const v = f['profile.' + k]; if (v != null && String(v).trim()) u[k] = String(v).trim(); });
-    showToast('Profile updated');
+    if (!BACKEND_ON) {
+      ['name', 'dob', 'email', 'phone'].forEach(k => { const v = f['profile.' + k]; if (v != null && String(v).trim()) u[k] = String(v).trim(); });
+      showToast('Profile updated');
+      rerender();
+      return;
+    }
+    if (state.busy) return;
+    const name = (f['profile.name'] ?? u.name ?? '').trim();
+    const dob = (f['profile.dob'] ?? u.dob ?? '').trim();
+    const phone = (f['profile.phone'] ?? u.phone ?? '').trim();
+    if (name.length < 2) return showToast('Please enter your full name');
+    if (phone && phone.replace(/\D/g, '').length < 10) return showToast('Enter a valid mobile number');
+    state.busy = 'profile';
     rerender();
+    Cloud.updateMeta({ name, phone, dob }).then(() => {
+      state.busy = null;
+      u.name = name; u.phone = phone; u.dob = dob;
+      delete f['profile.name']; delete f['profile.dob']; delete f['profile.phone'];
+      rerender();
+      showToast('Profile updated');
+    }).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
   },
   'select-address'(el) { state.address = +el.dataset.i; rerender(); },
   'addr-tag'(el) { state.form['addr.tag'] = el.dataset.t; rerender(); },
@@ -549,25 +834,68 @@ const H = {
   },
   'delete-ask'() { state.modal = 'delete'; rerender(); },
   'delete-yes'() {
-    state = freshState();
-    state.screen = 1; state.dir = 'fade';
-    render();
-    showToast('Account deleted');
+    if (!BACKEND_ON) {
+      state = freshState();
+      state.screen = 1; state.dir = 'fade';
+      render();
+      showToast('Account deleted');
+      return;
+    }
+    if (state.busy) return;
+    state.busy = 'delete';
+    state.modal = null;
+    rerender();
+    Cloud.deleteAccount().then(() => {
+      state.busy = null;
+      resetToGuest(1, 'Account deleted');
+    }).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
   },
   'change-pw'() {
     const f = state.form, cur = f['pwset.cur'] || '', pw = f['pwset.new'] || '', cf = f['pwset.cf'] || '';
     if (!cur) return showToast('Enter your current password');
     if (pw.length < 8) return showToast('New password must be at least 8 characters');
     if (pw !== cf) return showToast('Passwords do not match');
-    delete f['pwset.cur']; delete f['pwset.new']; delete f['pwset.cf'];
+    if (!BACKEND_ON) {
+      delete f['pwset.cur']; delete f['pwset.new']; delete f['pwset.cf'];
+      rerender();
+      showToast('Password updated');
+      return;
+    }
+    if (state.busy) return;
+    state.busy = 'pw';
     rerender();
-    showToast('Password updated');
+    Cloud.changePassword(cur, pw).then(() => {
+      state.busy = null;
+      delete f['pwset.cur']; delete f['pwset.new']; delete f['pwset.cf'];
+      rerender();
+      showToast('Password updated');
+    }).catch(err => {
+      state.busy = null;
+      rerender();
+      showToast(Cloud.friendly(err));
+    });
   },
   'logout-yes'() {
+    if (BACKEND_ON) {
+      const done = () => resetToGuest(5, 'Logged out');
+      const s = Cloud.session();
+      const p = s ? Cloud.signOut() : null;
+      if (p && p.catch) p.catch(() => {}).then(done); else done();
+      return;
+    }
     state = freshState();
     state.screen = 5; state.dir = 'fade';
     render();
     showToast('Logged out');
+  },
+  'open-admin'() {
+    closeRail();
+    const q = /[?&]client=([\w-]+)/.exec(location.search);
+    location.href = 'admin.html' + (q ? `?client=${encodeURIComponent(q[1])}` : '');
   },
 
   /* help & chat */
@@ -690,6 +1018,42 @@ function init() {
   fitPhone();
   render();
   if (location.hash === '#board') setBoard(true);
+  setInterval(() => {
+    const t = clockText();
+    document.querySelectorAll('#screenHost .statusbar > span:first-child').forEach(el => {
+      if (el.textContent !== t) el.textContent = t;
+    });
+  }, 10000);
+  if (BACKEND_ON) bootCloud(!!deep);
+}
+
+function bootCloud(hasDeepLink) {
+  const hash = location.hash || '';
+  if (/[#&]type=recovery\b/.test(hash) && /access_token=/.test(hash)) {
+    try { Cloud.sessionFromHash(hash); } catch (e) {}
+    state.pwReset = true;
+    state.screen = 8;
+    state.params = {};
+    state.dir = 'fade';
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    render();
+    return;
+  }
+  Cloud.session().then(s => {
+    if (!s || !s.user) return;
+    state.user = userFromSession(s);
+    const view = SCR[state.screen].view;
+    if (state.screen === 0 && !hasDeepLink && view === 'splash') {
+      state.screen = 11;
+      state.dir = 'fade';
+    }
+    render();
+    loadOrders(true);
+    Cloud.checkAdmin().then(ok => {
+      state.isAdmin = !!ok;
+      if (state.isAdmin && (view === 'home' || view === 'drawer' || view === 'settings')) rerender();
+    }).catch(() => {});
+  }).catch(() => {});
 }
 
 init();

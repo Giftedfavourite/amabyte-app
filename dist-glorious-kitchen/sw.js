@@ -1,8 +1,9 @@
 'use strict';
-const VERSION = 'v8c0a4fc0f5';
+const VERSION = 've035cf80b5';
 const CACHE = 'glorious-kitchen-' + VERSION;
 const PRECACHE = [
   "./",
+  "./admin.html",
   "./assets/assorted_jollof.jpg",
   "./assets/asun_jollof.jpg",
   "./assets/avatar.jpg",
@@ -53,6 +54,7 @@ const PRECACHE = [
   "./clients/glorious-kitchen.js",
   "./index.html",
   "./js/app.js",
+  "./js/cloud.js",
   "./js/core.js",
   "./js/views-auth.js",
   "./js/views-menu.js",

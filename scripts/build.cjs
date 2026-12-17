@@ -37,7 +37,7 @@ const SUB = clientField('sub', 'Food Delivery');
 const TAGLINE = clientField('tagline', '');
 const escHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const COPY = ['index.html', 'styles.css', 'js', 'assets'];
+const COPY = ['index.html', 'admin.html', 'styles.css', 'js', 'assets'];
 
 function walk(dir, base = dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -100,6 +100,18 @@ if (!html.includes(`window.CLIENT_ID = '${slug}'`)) {
   process.exit(1);
 }
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
+
+/* admin dashboard: same white-label client, rewritten title + favicon */
+const adminPath = path.join(DIST, 'admin.html');
+let adminHtml = fs.readFileSync(adminPath, 'utf8');
+adminHtml = adminHtml
+  .replace(/window\.CLIENT_ID\s*=\s*'[^']*'/, `window.CLIENT_ID = '${slug}'`)
+  .replace(/<title>[^<]*<\/title>/, `<title>Admin — ${escHtml(NAME)}</title>`);
+if (!adminHtml.includes(`window.CLIENT_ID = '${slug}'`)) {
+  console.error('admin.html is missing the window.CLIENT_ID marker; cannot select the client.');
+  process.exit(1);
+}
+fs.writeFileSync(adminPath, adminHtml);
 
 const files = walk(DIST).filter(f => f !== 'sw.js').sort();
 const hash = crypto.createHash('sha1');

@@ -6,7 +6,7 @@ The UI is the implementation of the Figma design (node `4110:5426`, 76 mobile sc
 
 Palette: navy `#03045E`, blue `#0077B6`, cyan `#00B4D8`, light sky `#90E0EF`, pale ice `#CAF0F8`.
 
-Localized for Nigeria: all prices in Naira (₦), Nigerian names, Lagos/Ibadan delivery addresses, +234 phone numbers and local payment options (Visa, OPay, Paystack, bank transfer).
+Localized for Nigeria: all prices in Naira (₦), Nigerian names, Lagos/Ibadan delivery addresses, +234 phone numbers and local payment options (Pay on Delivery, Bank Transfer, Order & Pay on WhatsApp).
 
 ## Clients
 
@@ -17,7 +17,7 @@ Localized for Nigeria: all prices in Naira (₦), Nigerian names, Lagos/Ibadan d
 
 Glorious Kitchen's menu and prices come from their flyer: Main Meals (Small/Big plate — Stir Fried Potatoes Delight ₦3,000/₦4,000, Party Jollof Rice, Basmati Fried Rice, Fish (Titus) Jollof Rice, Fried Rice, Spaghetti Jollof, Asun Jollof Rice, Assorted Jollof Rice, Native Rice & Beans, White Rice & Beans ₦1,500/₦2,500), Protein (Turkey ₦5,000, Fish ₦1,000, Tail Fish ₦2,500, Chicken Lap ₦3,000, Chicken Chest ₦4,500, Goat Meat ₦1,500, Beef ₦700, 2 Boiled Eggs ₦400), Extras (Plantain 3 pcs ₦500, Salad ₦500) and Drinks (Zobo ₦1,200).
 
-> **Before going live with Glorious Kitchen:** the flyer has no phone number, so `contact.phone` and `contact.whatsapp` in `clients/glorious-kitchen.js` are placeholders (`+234 800 000 0000`, marked `TODO`). Replace them with the real numbers — the WhatsApp number is what "Order on WhatsApp" sends orders to — then rebuild.
+> **Glorious Kitchen contact:** `contact.phone` and `contact.whatsapp` in `clients/glorious-kitchen.js` are `+234 915 339 6730` (WhatsApp `2349153396730`) — this is the number orders are sent to, and the one the admin dashboard's WhatsApp / Call buttons dial for customers.
 
 ## Adding another client
 
@@ -34,12 +34,59 @@ Preview the client's web build locally with `node server.cjs --dist --dir=dist-<
 
 Nothing client-specific lives in `js/` — everything is derived from `window.CLIENT` in `clients/<slug>.js`, so there is one codebase to maintain.
 
+## Real orders, accounts & admin dashboard
+
+Every storefront has two faces:
+
+- **Customer app** (`index.html`) — customers create a real account (name, email, phone, password), log in, place orders that are saved to the database with a real order number (e.g. `GLO-01047`), and follow them in **My Orders / History / Tracking**, including cancelling while the order is still new or being prepared. The status-bar clock shows the real time.
+- **Admin dashboard** (`admin.html`, or **Admin Dashboard** in the app's menu / Settings when signed in as an admin) — the owner logs in with her own email + password and sees every order arrive live: today's orders, New / Preparing / On the way / Delivered counts, today's revenue (cancelled orders excluded), search by order number, customer, phone, email or dish, a tab per status, one-tap status changes (*Start preparing → Send for delivery → Mark delivered*), cancel with confirmation, and **WhatsApp / Call** buttons that contact the customer (WhatsApp opens a chat with the order number prefilled). New orders appear automatically (20-second polling) and the browser-tab title shows `(n)` while new orders are waiting.
+
+It is powered by a free [Supabase](https://supabase.com) project (Postgres + Auth) called directly from the browser — there is no server of your own to run. The project URL and "anon public" key are public by design; the row-level security in `supabase/schema.sql` keeps customers to their own orders while admins see everything.
+
+**Until a backend is connected** (`window.BACKEND` empty in `clients/<slug>.js`) both faces stay in offline demo mode: sample data, fake history, no real sign-up, and `admin.html` shows the setup steps instead of a login. As soon as `url` and `anonKey` are filled in and the site is rebuilt, the same app switches to real accounts, orders and history.
+
+### One-time setup (about 5 minutes)
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor → New query**, paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. It creates the `orders` and `admins` tables, the order-number generator, the `delete_own_account()` function and all security rules. (Safe to re-run.)
+3. Go to **Authentication → Sign In / Providers → Email** and turn **OFF "Confirm email"**. Without this, customers get no session after signing up and cannot order until they confirm an email.
+4. Create the owner's login: open the app → **Sign Up**, or in the Supabase dashboard go to **Authentication → Users → Add user → Create new user** (tick **Auto Confirm User**). Use the owner's real email and a strong password.
+5. In **SQL Editor**, make that email an admin (use the same email):
+   ```sql
+   insert into public.admins (email, name)
+   values ('owner@gloriouskitchen.ng', 'Glorious Kitchen')
+   on conflict (email) do nothing;
+   ```
+   (Any number of staff emails can be added the same way.)
+6. Copy the **Project URL** and the **anon public** key from **Project Settings → API** into `clients/glorious-kitchen.js`:
+   ```js
+   window.BACKEND = {
+     url: 'https://YOUR-PROJECT.supabase.co',
+     anonKey: 'eyJhbGciOi...',
+   };
+   ```
+7. Rebuild and redeploy: `npm run build:glorious-kitchen` (push to GitHub → Vercel redeploys) and `npm run apk:glorious-kitchen` for the APK.
+
+Then:
+
+- Customers use the normal app URL (or the APK): **Sign Up → create password → order**.
+- The owner opens `/admin.html` on the same site (e.g. `https://amabyte-app.vercel.app/admin.html`), or logs into the app and taps **Admin Dashboard**, and manages orders from there.
+
+Notes:
+
+- **Only the `anon public` key goes into `clients/<slug>.js` — never the `service_role` key.**
+- Payments are not charged online. Glorious Kitchen's methods are Pay on Delivery, Bank Transfer and Order & Pay on WhatsApp; after placing an order the customer can send the order summary straight to the kitchen's WhatsApp (+234 915 339 6730).
+- Give each client its own Supabase project if clients must not see each other's orders — the admin role is per project, so an admin of one storefront in a shared project could read the other storefront's orders.
+
 ## What's inside
 
 | Path | Purpose |
 | --- | --- |
-| `index.html`, `styles.css`, `js/` | The app itself (vanilla JS, no build step required for development) |
-| `clients/` | One config file per storefront (`window.CLIENT`); `amabyte.js` is the template |
+| `index.html`, `styles.css`, `js/` | The customer app (vanilla JS, no build step required for development) |
+| `admin.html` | Admin dashboard for the restaurant owner (login → live orders, stats, status changes) |
+| `js/cloud.js` | Tiny Supabase client (Auth + database over plain `fetch`, no SDK) used by the app and the dashboard |
+| `supabase/schema.sql` | Database tables, order-number trigger, account-deletion function and row-level security rules |
+| `clients/` | One config file per storefront (`window.CLIENT`, `window.BACKEND`); `amabyte.js` is the template |
 | `assets/` | Images, AmaByte logo (`assets/logo-mark.png`, `assets/logo-full.png`), self-hosted fonts and app icons |
 | `server.cjs` | Zero-dependency static server (gzip, cache headers, optional `--dist` / `--dir=<dir>` mode) |
 | `scripts/build.cjs` | Production web build for one client → `dist/` (adds PWA manifest + precached service worker) |
@@ -80,7 +127,7 @@ To publish a client, upload its zip to any static host — e.g. drag the unzippe
 
 `release/amabyte-1.0.0.apk` and `release/glorious-kitchen-1.0.0.apk`
 
-- Package `com.amabyte.app` (AmaByte) / `com.amabyte.gloriouskitchen` (Glorious Kitchen) — both under the `com.amabyte` namespace, since AmaByte is the owner/publisher. Version 1.0.0 (code 1), minSdk 24 (Android 7.0+), targetSdk 34, **no permissions requested**.
+- Package `com.amabyte.app` (AmaByte) / `com.amabyte.gloriouskitchen` (Glorious Kitchen) — both under the `com.amabyte` namespace, since AmaByte is the owner/publisher. Version 1.0.0 (code 1), minSdk 24 (Android 7.0+), targetSdk 34. Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, because the bundled pages call the online backend (https) once `window.BACKEND` is configured.
 - Each APK bundles only that client's web build offline (`assets/www/`, loaded with `?app=1`); the design's own status bar is shown, the system status bar is hidden, and the hardware back button drives in-app history (exits from the first screen).
 - External links (Order on WhatsApp, `tel:` phone numbers, website/social links on Contact Us) open in the phone's browser or the matching app (e.g. WhatsApp); the bundled app itself stays inside the WebView.
 - Both APKs are signed with the same AmaByte platform key: the self-signed demo keystore in `android/keystore/amabyte-release.keystore` (alias/password: `amabyte`). Replace it with your own upload key before publishing to a store.

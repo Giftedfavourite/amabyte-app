@@ -214,6 +214,7 @@ function renderConfirm() {
           <div class="sum-div"></div>
           ${totalsRowsHTML(t)}
         </div>
+        ${BACKEND_ON && !state.user.email ? `<div class="sum-card"><div class="sum-addr"><span class="aic">${ic('user')}</span><span style="flex:1;min-width:0"><b>Log in to order</b><p>You'll be asked to log in or create a free account before placing your order.</p></span></div></div>` : ''}
       </div>
       <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="go" data-id="35" ${state.cart.length ? '' : 'disabled'}>Place Order</button></div>
     </div>
@@ -222,7 +223,9 @@ function renderConfirm() {
 
 function renderPayment() {
   const t = cartTotals(), a = state.addresses[state.address];
-  const pm = PAY_METHODS[state.payMethod] || PAY_METHODS[0];
+  const pm = PAY_METHODS[state.payMethod] || PAY_METHODS[0] || { key: '', cls: '', logo: '', name: 'Pay on Delivery', extra: '' };
+  const online = ['visa', 'opay', 'paystack'].includes(pm.key);
+  const busy = state.busy === 'order';
   const items = state.cart.length ? cartSummaryItemsHTML() : `<p class="empty-note">No items in this order — <button class="link" data-act="go" data-id="11">browse the menu</button></p>`;
   return `<div class="scr">${hdr('Payment')}
     <div class="sheet">
@@ -231,26 +234,28 @@ function renderPayment() {
         <div class="sum-card"><div class="sum-head"><h4>Order Summary</h4><button data-act="go" data-id="33">Edit Cart</button></div><div class="sum-items">${items}</div><div class="sum-div"></div>${totalsRowsHTML(t)}</div>
         <div class="sum-card">
           <div class="sum-head"><h4>Payment Method</h4><button data-act="go" data-id="23">Change</button></div>
-          <div class="sum-pm"><span class="pm-logo ${pm.cls}">${pm.logo}</span><div><b>${pm.name} ${pm.key === 'visa' ? '•••• ' + (state.card ? state.card.last4 : '4242') : ''}</b><span>${pm.extra}</span></div></div>
+          <div class="sum-pm"><span class="pm-logo ${pm.cls}">${pm.logo}</span><div><b>${esc(pm.name)} ${pm.key === 'visa' ? '•••• ' + (state.card ? state.card.last4 : '4242') : ''}</b><span>${esc(pm.extra || '')}</span></div></div>
         </div>
         <div class="sum-card">
           <div class="sum-head" style="margin-bottom:8px"><h4>Delivery Time</h4><span class="tag" style="font-family:var(--h);font-size:11px;font-weight:700;background:#E4F6EE;color:var(--green);padding:3px 8px;border-radius:7px">Standard</span></div>
           <div class="sum-eta"><span class="aic">${ic('clock')}</span><div><b>25 mins</b><span>Estimated arrival at your door</span></div></div>
         </div>
       </div>
-      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="pay-now">Pay Now · ${money(t.total)}</button></div>
+      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="pay-now" ${busy ? 'disabled' : ''}>${busy ? 'Placing your order…' : `${online ? 'Pay Now' : 'Place Order'} · ${money(t.total)}`}</button></div>
     </div>
   </div>`;
 }
 
 function renderConfirmed() {
   const a = state.addresses[state.address];
-  const wa = waOrderURL(state.lastOrder);
+  const order = state.lastOrder || {};
+  const wa = waOrderURL(order);
+  const where = order.addr || (a ? `${a.label} — ${a.line.split(',')[0]}` : '');
   return `<div class="scr result yellow">${statusbar()}
     <div class="result-art"><div class="ring"></div><div class="dot orange">${ic('check')}</div></div>
     <h1>Order Confirmed!</h1>
-    <p>Your order has been placed successfully. Sit tight — your food will arrive hot at your door in about 25 minutes.</p>
-    <div class="res-extra"><span class="re-ic">${ic('clock')}</span><div><b>Estimated delivery · 25 mins</b><span>Delivering to ${esc(a.label)} — ${esc(a.line.split(',')[0])}</span></div></div>
+    <p>Your order${order.no ? ` <b>#${esc(order.no)}</b>` : ''} has been placed successfully and sent to ${esc(CLIENT.name)}. Sit tight — your food will arrive hot at your door in about 25 minutes.</p>
+    <div class="res-extra"><span class="re-ic">${ic('clock')}</span><div><b>Estimated delivery · 25 mins</b><span>Delivering to ${esc(where)}</span></div></div>
     <button class="btn btn-blue" data-act="go" data-id="37">Track my order</button>
     ${wa ? `<a class="btn btn-wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Order on WhatsApp</a>` : ''}
     <button class="res-link" data-act="go" data-id="11">Back to Home</button>

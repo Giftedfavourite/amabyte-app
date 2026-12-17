@@ -71,8 +71,13 @@ function logoMark() {
 
 const SB_ICONS = `<svg viewBox="0 0 18 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="5" width="3" height="7" rx="1"/><rect x="9" y="2.5" width="3" height="9.5" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1" opacity=".35"/></svg><svg viewBox="0 0 16 12"><path d="M8 10.6l-2-2.1a3 3 0 0 1 4 0l-2 2.1z"/><path d="M8 6.3c-1.5 0-2.9.6-4 1.6L2.7 6.6A7.8 7.8 0 0 1 8 4.4c2 0 3.8.8 5.3 2.2L12 7.9a5.8 5.8 0 0 0-4-1.6z"/><path d="M8 2.2c-2.8 0-5.3 1.1-7.2 2.9L0 3.7A11 11 0 0 1 8 .3c3.1 0 5.9 1.3 8 3.4l-.8 1.4A9.2 9.2 0 0 0 8 2.2z"/></svg><svg viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="2.3" y="2.3" width="15" height="7.4" rx="1.8"/><path d="M23.2 4.2v3.6c.9-.3 1.4-.9 1.4-1.8s-.5-1.5-1.4-1.8z" opacity=".5"/></svg>`;
 
+function clockText() {
+  const d = new Date();
+  return `${d.getHours() % 12 || 12}:${pad2(d.getMinutes())}`;
+}
+
 function statusbar(light = false) {
-  return `<div class="statusbar${light ? ' light' : ''}"><span>9:41</span><span class="sb-icons">${SB_ICONS}</span></div>`;
+  return `<div class="statusbar${light ? ' light' : ''}"><span>${clockText()}</span><span class="sb-icons">${SB_ICONS}</span></div>`;
 }
 
 const FP_SVG = `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
@@ -223,12 +228,15 @@ const ADDR_INIT = [
   { label: "Parent's House", tag: '', line: '12 Oba Akinbiyi Street, Mokola, Ibadan, Oyo State' },
 ];
 
-const PAY_METHODS = [
+const DEFAULT_PAY_METHODS = [
   { key: 'visa', cls: 'visa', logo: 'VISA', name: 'Visa', sub: '•••• •••• •••• 4242', extra: 'Expires 08/29' },
   { key: 'opay', cls: 'opay', logo: 'OPay', name: 'OPay Wallet', sub: '+234 803 123 4567', extra: 'Instant checkout' },
   { key: 'paystack', cls: 'paystack', logo: 'Paystack', name: 'Paystack', sub: 'chinedu.okafor@example.com', extra: 'Secure bank & card payments' },
   { key: 'transfer', cls: 'transfer', logo: 'Bank', name: 'Bank Transfer', sub: 'GTBank •••• 0123', extra: 'Pay from your bank app' },
 ];
+const PAY_METHODS = (Array.isArray(CLIENT.paymentMethods) && CLIENT.paymentMethods.length ? CLIENT.paymentMethods : DEFAULT_PAY_METHODS)
+  .filter(pm => pm && pm.name && pm.name.trim())
+  .map(pm => Object.assign({ key: 'pay', cls: 'transfer', logo: 'Pay', name: '', sub: '', extra: '' }, pm));
 
 const CANCEL_REASONS = [
   'I ordered the wrong item',
@@ -299,17 +307,31 @@ const FILTER_PRESETS = [
 const defaultFilter = () => ({ cat: null, stars: 4, pill: 0, price: priceAt(0.65) });
 
 /* ---------------- state ---------------- */
+/* BACKEND_ON = a real Supabase backend is configured for this client (window.BACKEND).
+   When false the app runs in its original offline demo mode (sample data, no network). */
+const BACKEND_ON = !!(window.Cloud && window.Cloud.configured());
+
 function freshState() {
   const qty = {};
   if (DISH_IDS.length) qty[DISH_IDS[0]] = 2;
   return {
     screen: 0, params: {}, history: [], dir: 'fade',
-    user: { name: 'Chinedu Okafor', email: 'chinedu.okafor@example.com', phone: '+234 803 123 4567', dob: '12 / 05 / 1996' },
+    user: BACKEND_ON
+      ? { name: '', email: '', phone: '', dob: '' }
+      : { name: 'Chinedu Okafor', email: 'chinedu.okafor@example.com', phone: '+234 803 123 4567', dob: '12 / 05 / 1996' },
     form: {},
     ui: { showPw: false, remember: true, cancelReason: 0, rating: 5, deliveryRating: 0, helpPill: 'General', faqOpen: 'General-0', hcPill: 'General', hcOpen: 'General-1' },
-    cart: clone(DEMO_CART),
+    cart: BACKEND_ON ? [] : clone(DEMO_CART),
     ordersActive: clone(ACTIVE_INIT),
     cancelledExtra: [],
+    orders: null,          // real orders from the backend (null = not loaded yet)
+    ordersError: '',
+    ordersLoading: null,
+    isAdmin: false,
+    busy: null,
+    cancelOrderId: null,
+    returnTo: null,
+    pwReset: false,
     lastOrder: null,
     addresses: clone(ADDR_INIT),
     address: 0,
@@ -322,9 +344,9 @@ function freshState() {
     filter: defaultFilter(),
     modal: null,
     chat: [
-      { me: false, text: `Hi Chinedu! I'm ${CLIENT.support.name} from ${CLIENT.name} support. How can I help you today?`, time: '12:30' },
-      { me: true, text: 'Where is my order?', time: '12:31' },
-      { me: false, text: 'Your order #0094702 is being prepared and will be delivered in about 25 minutes.', time: '12:31' },
+      { me: false, text: `Hi${BACKEND_ON ? '' : ' Chinedu'}! I'm ${CLIENT.support.name} from ${CLIENT.name} support. How can I help you today?`, time: nowTime() },
+      { me: true, text: 'Where is my order?', time: nowTime() },
+      { me: false, text: 'Your order is being prepared and will be delivered in about 25 minutes.', time: nowTime() },
     ],
   };
 }
@@ -367,11 +389,81 @@ function cartUnit(it) {
   return (it.unit != null ? it.unit : (d ? d.price : 0));
 }
 
+/* puts every dish of a stored backend order back into the cart (only dishes still on the menu) */
+function addOrderToCart(raw) {
+  if (!raw || !Array.isArray(raw.items)) return false;
+  let added = 0;
+  raw.items.forEach(it => {
+    const d = DISHES[it.id];
+    if (!d) return;
+    const opt = it.opt || '';
+    const idx = d.options.findIndex(o => String(o[0]) === opt);
+    const optPrice = idx >= 0 ? (Number(d.options[idx][1]) || 0) : Math.max(0, (Number(it.unit) || d.price) - d.price);
+    addToCart(it.id, Math.max(1, Number(it.qty) || 1), opt, optPrice);
+    added++;
+  });
+  return added > 0;
+}
+
+/* ---------------- backend order helpers ---------------- */
+const ORDER_STATUS_TEXT = {
+  new: 'Order received · Waiting for confirmation',
+  preparing: 'Preparing your food',
+  on_the_way: 'On the way',
+  delivered: 'Order completed',
+  cancelled: 'Order cancelled',
+};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtDateTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const h = d.getHours();
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${h % 12 || 12}:${pad2(d.getMinutes())} ${h >= 12 ? 'pm' : 'am'}`;
+}
+function fmtDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${d.getFullYear()}`;
+}
+function orderTitle(o) {
+  const items = (o && o.items) || [];
+  if (!items.length) return 'Order';
+  return items.length > 1 ? `${items[0].name} + ${items.length - 1} more` : items[0].name;
+}
+function orderToCard(o) {
+  const items = o.items || [];
+  const qty = items.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+  const first = items[0] || {};
+  const d = DISHES[first.id];
+  return {
+    id: o.id, code: o.code || '', dish: first.id || '', name: orderTitle(o),
+    price: Number(o.total) || 0, qty: qty || 1,
+    img: (d && d.img) || first.img || 'jollof',
+    date: fmtDateTime(o.created_at), status: o.status,
+    note: ORDER_STATUS_TEXT[o.status] || o.status || '',
+    raw: o,
+  };
+}
+function orderToHistory(o) {
+  return {
+    no: o.code || '',
+    date: fmtDate(o.created_at),
+    status: o.status === 'cancelled' ? 'Cancelled' : 'Delivered',
+    payment: o.payment_method || '',
+    items: (o.items || []).map(it => ({
+      dish: it.id, name: it.name || it.id, img: it.img || ((DISHES[it.id] || {}).img) || 'jollof',
+      qty: Number(it.qty) || 1, price: Number(it.unit != null ? it.unit : it.price) || 0, opt: it.opt || '',
+    })),
+    raw: o,
+  };
+}
+
 /* WhatsApp order hand-off: builds a wa.me link with the full order summary */
 function waOrderURL(order) {
   const num = digits((CLIENT.contact || {}).whatsapp);
-  if (!num || !order) return '';
+  if (!num || !order || !order.t) return '';
   const lines = (order.lines || []).map(l => `• ${l.qty} x ${l.name}${l.opt ? ` (${l.opt})` : ''} — ${money(l.total)}`).join('\n');
-  const text = `Hello ${CLIENT.name}! I'd like to place an order:\n${lines}\nSubtotal: ${money(order.t.sub)}\n${VAT_LABEL}: ${money(order.t.tax)}\nDelivery: ${money(order.t.del)}\nTotal: ${money(order.t.total)}${order.addr ? `\nDeliver to: ${order.addr}` : ''}`;
+  const head = `Hello ${CLIENT.name}! I'd like to place an order${order.no ? ` (Order ${order.no})` : ''}:`;
+  const text = `${head}\n${lines}\nSubtotal: ${money(order.t.sub)}\n${VAT_LABEL}: ${money(order.t.tax)}\nDelivery: ${money(order.t.del)}\nTotal: ${money(order.t.total)}${order.addr ? `\nDeliver to: ${order.addr}` : ''}${order.payment ? `\nPayment: ${order.payment}` : ''}${order.name ? `\nName: ${order.name}` : ''}${order.phone ? `\nPhone: ${order.phone}` : ''}`;
   return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
 }

@@ -1,8 +1,9 @@
 'use strict';
-const VERSION = 'vc937df105a';
+const VERSION = 'vbc0396160f';
 const CACHE = 'amabyte-' + VERSION;
 const PRECACHE = [
   "./",
+  "./admin.html",
   "./assets/assorted_jollof.jpg",
   "./assets/asun_jollof.jpg",
   "./assets/avatar.jpg",
@@ -53,6 +54,7 @@ const PRECACHE = [
   "./clients/amabyte.js",
   "./index.html",
   "./js/app.js",
+  "./js/cloud.js",
   "./js/core.js",
   "./js/views-auth.js",
   "./js/views-menu.js",

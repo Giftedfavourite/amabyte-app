@@ -4,6 +4,13 @@
   var PLATE = [['Small Plate', 0], ['Big Plate', 1000]];
   var PACK = [['Regular', 0], ['Takeaway Pack (Small)', 200], ['Takeaway Pack (Big)', 300]];
 
+  /* Real backend (Supabase): create a free project at supabase.com, run supabase/schema.sql in its SQL Editor,
+     then paste the Project URL and the "anon public" key below and rebuild. See README → "Real orders, accounts & admin". */
+  window.BACKEND = {
+    url: '',
+    anonKey: '',
+  };
+
   window.CLIENT = {
     id: 'glorious-kitchen',
     name: 'Glorious Kitchen',
@@ -19,9 +26,14 @@
     },
 
     contact: {
-      phone: '+234 800 000 0000',     // TODO: replace with Glorious Kitchen's real phone number before going live
-      whatsapp: '+234 800 000 0000',  // TODO: replace with Glorious Kitchen's real WhatsApp number (used by "Order on WhatsApp")
+      phone: '+234 915 339 6730',
+      whatsapp: '+234 915 339 6730',  // new orders arrive here when the customer taps "Order on WhatsApp"
     },
+    paymentMethods: [
+      { key: 'delivery', cls: 'transfer', logo: 'Cash', name: 'Pay on Delivery', sub: 'Cash or transfer when your food arrives', extra: 'Pay the rider on delivery' },
+      { key: 'transfer', cls: 'transfer', logo: 'Bank', name: 'Bank Transfer', sub: 'Account details sent on WhatsApp', extra: 'Confirm your payment on WhatsApp' },
+      { key: 'whatsapp', cls: 'opay', logo: 'Chat', name: 'Order & Pay on WhatsApp', sub: 'Confirm and pay in chat', extra: 'We confirm your order on WhatsApp' },
+    ],
     courier: { name: 'Tunde Bakare', photo: 'rider' },
     support: { name: 'Amaka', photo: 'support' },
 

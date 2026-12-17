@@ -1,5 +1,13 @@
 /* AmaByte demo storefront — the platform owner's own menu.
    This file is the template for every new client: copy it to clients/<slug>.js and edit. */
+
+/* Optional real backend (Supabase). Leave empty for demo mode; fill url + anonKey to enable real accounts,
+   orders and the admin dashboard (see README → "Real orders, accounts & admin"). */
+window.BACKEND = {
+  url: '',
+  anonKey: '',
+};
+
 window.CLIENT = {
   id: 'amabyte',
   name: 'AmaByte',

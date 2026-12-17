@@ -48,8 +48,9 @@ function renderOnboard(p) {
 
 function renderLogin(p) {
   const hello = p.variant === 1;
-  const idVal = state.form['login.id'] ?? 'chinedu.okafor@example.com';
-  const pwVal = state.form['login.pw'] ?? 'amabyte';
+  const idVal = state.form['login.id'] ?? (BACKEND_ON ? '' : 'chinedu.okafor@example.com');
+  const pwVal = state.form['login.pw'] ?? (BACKEND_ON ? '' : 'amabyte');
+  const busy = state.busy === 'login';
   return `<div class="scr">${hdr(null, {
     back: false,
     extra: `<div class="auth-hero">
@@ -60,14 +61,16 @@ function renderLogin(p) {
   })}
     <div class="sheet white" style="padding:22px 20px 24px">
       <div class="fgroup">
-        <div><div class="fld-label">Email or phone number</div><div class="field">${ic('mail')}<input data-bind="login.id" type="text" placeholder="Email or phone number" value="${esc(idVal)}"></div></div>
-        <div><div class="fld-label">Password</div><div class="field">${ic('lock')}<input data-bind="login.pw" type="${state.ui.showPw ? 'text' : 'password'}" placeholder="Enter your password" value="${esc(pwVal)}"><button class="eye" data-act="toggle-pw" aria-label="Toggle password">${ic(state.ui.showPw ? 'eyeOff' : 'eye')}</button></div></div>
+        <div><div class="fld-label">Email address</div><div class="field">${ic('mail')}<input data-bind="login.id" type="email" autocomplete="username" placeholder="you@example.com" value="${esc(idVal)}"></div></div>
+        <div><div class="fld-label">Password</div><div class="field">${ic('lock')}<input data-bind="login.pw" type="${state.ui.showPw ? 'text' : 'password'}" autocomplete="current-password" placeholder="Enter your password" value="${esc(pwVal)}"><button class="eye" data-act="toggle-pw" aria-label="Toggle password">${ic(state.ui.showPw ? 'eyeOff' : 'eye')}</button></div></div>
       </div>
       <div class="auth-row mt14">
         <label class="check ${state.ui.remember ? 'on' : ''}" data-act="toggle-remember"><i>${ic('check')}</i>Remember me</label>
-        <button class="link" data-act="go" data-id="29">Forgot Password?</button>
+        ${BACKEND_ON
+          ? `<button class="link" data-act="forgot-pw">${state.busy === 'forgot' ? 'Sending…' : 'Forgot Password?'}</button>`
+          : `<button class="link" data-act="go" data-id="29">Forgot Password?</button>`}
       </div>
-      <button class="btn btn-blue btn-block mt18" data-act="login-go">Log In</button>
+      <button class="btn btn-blue btn-block mt18" data-act="login-go" ${busy ? 'disabled' : ''}>${busy ? 'Logging in…' : 'Log In'}</button>
       <div class="divider mt18">or continue with</div>
       <div class="socials">
         <button class="soc g" data-act="social-login" aria-label="Google">G</button>
@@ -123,7 +126,7 @@ function renderSetpassword() {
           ${rule(pw && pw === cf, 'Passwords match')}
         </div>
       </div>
-      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="setpw-go">Create New Password</button></div>
+      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="setpw-go" ${state.busy === 'signup' || state.busy === 'pw' ? 'disabled' : ''}>${state.pwReset ? (state.busy === 'pw' ? 'Updating…' : 'Save New Password') : (state.busy === 'signup' ? 'Creating account…' : 'Create New Password')}</button></div>
     </div>
   </div>`;
 }
@@ -146,9 +149,11 @@ function renderFingerprint(p) {
 function renderHome(p = {}) {
   const v = p.variant || 0;
   const cartN = state.cart.reduce((s, it) => s + it.qty, 0);
-  const first = state.user.name.split(' ')[0];
-  const greet = v ? 'Good Evening' : 'Good Morning';
-  const sub = v ? `Good evening, ${first}! What's for dinner tonight?` : `Hey, ${first}! What would you like to eat today?`;
+  const first = (state.user.name || '').split(' ')[0] || 'there';
+  const hour = new Date().getHours();
+  const evening = v ? true : hour >= 17;
+  const greet = evening ? 'Good Evening' : hour >= 12 ? 'Good Afternoon' : 'Good Morning';
+  const sub = evening ? `Good evening, ${first}! What's for dinner tonight?` : `Hey, ${first}! What would you like to eat today?`;
   const cards = v ? HOME_REC : HOME_CARDS;
   const catScreens = [57, 58, 59, 60, 61];
   const promoMain = Object.assign({ off: '30% OFF', title: 'Get 30% OFF on your first order', sub: `Use code ${CLIENT.promoCode || 'SAVE30'} at checkout` }, CLIENT.promos.main || {});
@@ -199,6 +204,7 @@ function drawerHTML() {
       <div class="drawer-head"><img src="${asset('avatar')}" alt=""><div><b>${esc(state.user.name)}</b><span>${esc(state.user.email)}</span></div></div>
       <div class="drawer-menu">
         ${item('order', 'My Orders', 14)}
+        ${state.isAdmin ? `<button class="drawer-item" data-act="open-admin"><span class="dic">${ic('shield')}</span>Admin Dashboard</button>` : ''}
         ${item('user', 'My Profile', 20)}
         ${item('pin', 'Delivery Address', 21)}
         ${item('card', 'Payment Methods', 23)}

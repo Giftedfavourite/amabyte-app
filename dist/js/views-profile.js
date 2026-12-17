@@ -18,7 +18,7 @@ function renderProfile() {
         ${fInput('Email', 'mail', 'profile.email', val('profile.email', u.email), 'email')}
         ${fInput('Mobile Number', 'phone', 'profile.phone', val('profile.phone', u.phone), 'tel')}
       </div>
-      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="profile-save">Save Changes</button></div>
+      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="profile-save" ${state.busy === 'profile' ? 'disabled' : ''}>${state.busy === 'profile' ? 'Saving…' : 'Save Changes'}</button></div>
     </div>
   </div>`;
 }
@@ -84,7 +84,7 @@ function renderPayments() {
         </button>`).join('')}
       </div>
       <div class="foot-cta">
-        <button class="btn btn-blue btn-block" data-act="go" data-id="24">${ic('plus')} Add New Card</button>
+        ${PAY_METHODS.some(pm => pm.key === 'visa') ? `<button class="btn btn-blue btn-block" data-act="go" data-id="24">${ic('plus')} Add New Card</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -179,6 +179,7 @@ function renderSettings() {
   return `<div class="scr">${hdr('Settings')}
     <div class="sheet">
       <div class="stack">
+        ${state.isAdmin ? row('shield', 'Admin Dashboard', 'See and manage incoming orders', 'data-act="open-admin"') : ''}
         ${row('bell', 'Notification Settings', 'Choose which alerts you receive', 'data-act="go" data-id="28"')}
         ${row('lock', 'Password Settings', 'Change your account password', 'data-act="go" data-id="29"')}
         ${row('card', 'Payment Methods', 'Manage cards and wallets', 'data-act="go" data-id="23"')}
@@ -233,7 +234,7 @@ function renderPwsetting() {
         ${fInput('New password', 'lock', 'pwset.new', val('pwset.new'), 'password')}
         ${fInput('Confirm new password', 'lock', 'pwset.cf', val('pwset.cf'), 'password')}
       </div>
-      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="change-pw">Update Password</button></div>
+      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="change-pw" ${state.busy === 'pw' ? 'disabled' : ''}>${state.busy === 'pw' ? 'Updating…' : 'Update Password'}</button></div>
     </div>
   </div>`;
 }
