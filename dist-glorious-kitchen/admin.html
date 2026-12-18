@@ -414,7 +414,8 @@ svg{display:block}
     if (d.indexOf('234') === 0) { /* already intl */ }
     else if (d.charAt(0) === '0') d = '234' + d.slice(1);
     else if (d.length === 10) d = '234' + d;
-    var msg = 'Hello ' + (o.customer_name || '') + ', this is ' + CLIENT.name + ' about your order #' + (o.code || '') + '.';
+    var cname = (o.customer_name && String(o.customer_name).trim()) || '';
+    var msg = 'Hello ' + (cname || 'there') + ', this is ' + CLIENT.name + ' about your order #' + (o.code || '') + '.';
     return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
   }
   function telLink(o) {
@@ -439,7 +440,7 @@ svg{display:block}
     var st = ST[o.status] || { label: o.status || 'Order' };
     var stKey = ST[o.status] ? o.status : 'new';
     var isBusy = !!busy[o.id];
-    var name = o.customer_name || 'Customer';
+    var name = (o.customer_name && String(o.customer_name).trim()) || o.customer_email || 'Customer';
     var tel = telLink(o), wa = waLink(o);
     var acts = '';
     if (st.next) acts += '<button class="btn sm grn" data-act="next" data-to="' + st.next + '" data-id="' + esc(o.id) + '"' + (isBusy ? ' disabled' : '') + '>' + ic('check') + st.nextLabel + '</button>';

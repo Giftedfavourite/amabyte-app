@@ -215,6 +215,7 @@ function renderConfirm() {
           ${totalsRowsHTML(t)}
         </div>
         ${BACKEND_ON && !state.user.email ? `<div class="sum-card"><div class="sum-addr"><span class="aic">${ic('user')}</span><span style="flex:1;min-width:0"><b>Log in to order</b><p>You'll be asked to log in or create a free account before placing your order.</p></span></div></div>` : ''}
+        ${BACKEND_ON && state.user.email && !(state.user.name || '').trim() ? `<div class="sum-card"><div class="sum-addr"><span class="aic">${ic('user')}</span><span style="flex:1;min-width:0"><b>Add your full name</b><p>The kitchen needs your real name on the order. <button class="link" data-act="go" data-id="20">Open profile</button></p></span></div></div>` : ''}
       </div>
       <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="go" data-id="35" ${state.cart.length ? '' : 'disabled'}>Place Order</button></div>
     </div>
@@ -249,16 +250,23 @@ function renderPayment() {
 function renderConfirmed() {
   const a = state.addresses[state.address];
   const order = state.lastOrder || {};
-  const wa = waOrderURL(order);
+  const hasLines = Array.isArray(order.lines) && order.lines.length > 0;
+  const rkey = hasLines && window.Receipt ? Receipt.key(order) : '';
+  const cached = rkey && state.receipt && state.receipt.key === rkey && state.receipt.dataUrl ? state.receipt : null;
   const where = order.addr || (a ? `${a.label} — ${a.line.split(',')[0]}` : '');
-  return `<div class="scr result yellow">${statusbar()}
+  return `<div class="scr result yellow${hasLines ? ' rcpt-scr' : ''}">${statusbar()}
     <div class="result-art"><div class="ring"></div><div class="dot orange">${ic('check')}</div></div>
     <h1>Order Confirmed!</h1>
     <p>Your order${order.no ? ` <b>#${esc(order.no)}</b>` : ''} has been placed successfully and sent to ${esc(CLIENT.name)}. Sit tight — your food will arrive hot at your door in about 25 minutes.</p>
     <div class="res-extra"><span class="re-ic">${ic('clock')}</span><div><b>Estimated delivery · 25 mins</b><span>Delivering to ${esc(where)}</span></div></div>
+    ${hasLines ? `<button class="btn btn-wa" data-act="send-receipt">${ic('chat')} Send receipt on WhatsApp</button>` : ''}
     <button class="btn btn-blue" data-act="go" data-id="37">Track my order</button>
-    ${wa ? `<a class="btn btn-wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Order on WhatsApp</a>` : ''}
     <button class="res-link" data-act="go" data-id="11">Back to Home</button>
+    ${hasLines ? `<div class="rcpt-head"><b>Your order receipt</b><span>The kitchen gets this image with everything you ordered and your delivery details in bold.</span></div>
+    <div class="rcpt-card${cached ? ' ready' : ''}" id="receiptCard">
+      <img id="receiptImg" class="rcpt-img${cached ? ' ready' : ''}" alt="Order receipt"${cached ? ` src="${esc(cached.dataUrl)}"` : ''}>
+      <div class="rcpt-load"><span class="rcpt-spin"></span><span class="rcpt-msg">Designing your order receipt…</span></div>
+    </div>` : ''}
   </div>`;
 }
 

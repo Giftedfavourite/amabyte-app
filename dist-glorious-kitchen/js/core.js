@@ -333,6 +333,8 @@ function freshState() {
     returnTo: null,
     pwReset: false,
     lastOrder: null,
+    receipt: null,
+    receiptPending: null,
     addresses: clone(ADDR_INIT),
     address: 0,
     payMethod: 0,
@@ -456,14 +458,4 @@ function orderToHistory(o) {
     })),
     raw: o,
   };
-}
-
-/* WhatsApp order hand-off: builds a wa.me link with the full order summary */
-function waOrderURL(order) {
-  const num = digits((CLIENT.contact || {}).whatsapp);
-  if (!num || !order || !order.t) return '';
-  const lines = (order.lines || []).map(l => `• ${l.qty} x ${l.name}${l.opt ? ` (${l.opt})` : ''} — ${money(l.total)}`).join('\n');
-  const head = `Hello ${CLIENT.name}! I'd like to place an order${order.no ? ` (Order ${order.no})` : ''}:`;
-  const text = `${head}\n${lines}\nSubtotal: ${money(order.t.sub)}\n${VAT_LABEL}: ${money(order.t.tax)}\nDelivery: ${money(order.t.del)}\nTotal: ${money(order.t.total)}${order.addr ? `\nDeliver to: ${order.addr}` : ''}${order.payment ? `\nPayment: ${order.payment}` : ''}${order.name ? `\nName: ${order.name}` : ''}${order.phone ? `\nPhone: ${order.phone}` : ''}`;
-  return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
 }

@@ -179,6 +179,7 @@ function render() {
     if (keep && prev) scr.querySelectorAll(sel).forEach((el, i) => { if (saved[i] != null) el.scrollTop = saved[i]; });
   }
   if (s.view === 'chat') scrollChat();
+  if (s.view === 'confirmed') ensureReceipt();
   if (BACKEND_ON && state.user.email) {
     const stale = state.orders !== null && Date.now() - (state.ordersAt || 0) > 15000;
     if ((s.view === 'orders' && !state.ordersError && (state.orders === null || stale)) || ((s.view === 'history' || s.view === 'orderdetails') && state.orders === null && !state.ordersError)) loadOrders(state.orders !== null);
@@ -189,6 +190,41 @@ function render() {
 function scrollChat() {
   const cb = document.getElementById('chatBody');
   if (cb) cb.scrollTop = cb.scrollHeight;
+}
+
+/* ---------------- order receipt (image) ---------------- */
+function ensureReceipt() {
+  const order = state.lastOrder;
+  if (!order || !Array.isArray(order.lines) || !order.lines.length || !window.Receipt) return Promise.resolve(null);
+  const k = Receipt.key(order);
+  if (state.receipt && state.receipt.key === k && state.receipt.dataUrl) return Promise.resolve(state.receipt);
+  if (state.receiptPending && state.receiptPending.key === k) return state.receiptPending.promise;
+  const card = document.getElementById('receiptCard');
+  const img = document.getElementById('receiptImg');
+  if (card) card.classList.remove('failed', 'ready');
+  if (img) img.classList.remove('ready');
+  const promise = Receipt.build(order).then(r => {
+    if (state.receiptPending && state.receiptPending.promise === promise) state.receiptPending = null;
+    if (!r || !r.dataUrl) throw new Error('empty receipt');
+    state.receipt = r;
+    const imgNow = document.getElementById('receiptImg');
+    const cardNow = document.getElementById('receiptCard');
+    if (imgNow && state.lastOrder === order) {
+      imgNow.src = r.dataUrl;
+      imgNow.classList.add('ready');
+      if (cardNow) { cardNow.classList.add('ready'); cardNow.classList.remove('failed'); }
+    }
+    return r;
+  }).catch(() => {
+    if (state.receiptPending && state.receiptPending.promise === promise) state.receiptPending = null;
+    const cardNow = document.getElementById('receiptCard');
+    if (cardNow) cardNow.classList.add('failed');
+    const msg = cardNow && cardNow.querySelector('.rcpt-msg');
+    if (msg) msg.textContent = 'Could not design the receipt — tap “Send receipt on WhatsApp” to try again.';
+    return null;
+  });
+  state.receiptPending = { key: k, promise };
+  return promise;
 }
 
 /* ---------------- toast ---------------- */
@@ -338,8 +374,9 @@ const ORDERS_VIEWS = ['orders', 'history', 'orderdetails', 'cancel', 'cancelledR
 function userFromSession(s) {
   const u = (s && s.user) || {};
   const m = u.user_metadata || {};
-  const fallback = u.email ? String(u.email).split('@')[0] : '';
-  return { name: m.name || m.full_name || fallback, email: u.email || '', phone: m.phone || '', dob: m.dob || '' };
+  let name = String(m.name || m.full_name || '').trim();
+  if (name.indexOf('@') >= 0) name = '';
+  return { name, email: u.email || '', phone: m.phone || '', dob: m.dob || '' };
 }
 
 function afterAuth(s) {
@@ -443,6 +480,7 @@ const H = {
   'close-drawer'() { H['close-overlay'](); },
   'close-overlay'() { if (!back()) swap(11); },
   'modal-close'() { state.modal = null; rerender(); },
+  'logout-ask'() { state.modal = 'logout'; rerender(); },
   'toast'(el) { showToast(el.dataset.msg || ''); },
 
   /* auth */
@@ -627,11 +665,15 @@ const H = {
     if (!BACKEND_ON) {
       const t = cartTotals(), first = state.cart[0], d = DISHES[first.id];
       const addr = state.addresses[state.address];
+      const pm = PAY_METHODS[state.payMethod] || PAY_METHODS[0] || { name: 'Pay on Delivery' };
       state.lastOrder = {
         no: '0094711',
         lines: state.cart.map(it => { const x = DISHES[it.id]; return { name: x.name, qty: it.qty, opt: it.opt || '', total: cartUnit(it) * it.qty }; }),
-        t, addr: addr ? addr.line : '',
+        t, addr: addr ? addr.line : '', payment: pm.name,
+        name: state.user.name || 'Customer', phone: state.user.phone || '', email: state.user.email || '',
+        at: new Date().toISOString(),
       };
+      state.receipt = null; state.receiptPending = null;
       state.ordersActive.unshift({
         dish: first.id, name: state.cart.length > 1 ? `${d.name} + ${state.cart.length - 1} more` : d.name,
         price: t.total, qty: 1, img: d.img, date: 'Just now', note: 'Order placed · Preparing', status: 'active',
@@ -647,6 +689,12 @@ const H = {
       go(5);
       return;
     }
+    if (!(state.user.name || '').trim()) {
+      state.returnTo = 35;
+      showToast('Add your full name so the kitchen knows who is ordering');
+      go(20);
+      return;
+    }
     const t = cartTotals();
     const addr = state.addresses[state.address];
     const pm = PAY_METHODS[state.payMethod] || PAY_METHODS[0] || { key: 'delivery', name: 'Pay on Delivery' };
@@ -658,7 +706,7 @@ const H = {
     const payload = {
       client_id: CLIENT.id,
       user_id: Cloud.userId(),
-      customer_name: state.user.name || 'Customer',
+      customer_name: state.user.name.trim(),
       customer_email: state.user.email,
       customer_phone: state.user.phone || '',
       address: addrText || 'Address to be confirmed',
@@ -674,9 +722,11 @@ const H = {
       state.lastOrder = {
         id: created.id, no: created.code || '',
         lines: items.map(i => ({ name: i.name, qty: i.qty, opt: i.opt, total: i.total })),
-        t, addr: addr ? addr.line : '', payment: payload.payment_method,
-        name: payload.customer_name, phone: payload.customer_phone,
+        t, addr: addrText || (addr ? addr.line : ''), payment: payload.payment_method,
+        name: payload.customer_name, phone: payload.customer_phone, email: payload.customer_email,
+        at: created.created_at || new Date().toISOString(),
       };
+      state.receipt = null; state.receiptPending = null;
       state.cancelOrderId = created.id;
       state.cart = [];
       showToast(`Order ${created.code || ''} placed`.replace(/\s+/g, ' ').trim());
@@ -685,6 +735,24 @@ const H = {
       state.busy = null;
       rerender();
       showToast(Cloud.friendly(err));
+    });
+  },
+  'send-receipt'() {
+    const order = state.lastOrder;
+    if (!order || !Array.isArray(order.lines) || !order.lines.length || !window.Receipt) return showToast('Order details are not available');
+    if (state.busy === 'receipt') return;
+    state.busy = 'receipt';
+    ensureReceipt().then(r => {
+      state.busy = null;
+      if (!r) return showToast('Could not create the receipt image — please try again');
+      return Receipt.share(r, order).then(res => {
+        if (res === 'shared') showToast('Receipt ready — pick WhatsApp to send it');
+        else if (res === 'saved') showToast('Receipt image saved — attach it in WhatsApp');
+        else if (res === 'failed') showToast('Could not share the receipt — please try again');
+      });
+    }).catch(() => {
+      state.busy = null;
+      showToast('Could not create the receipt image — please try again');
     });
   },
 
@@ -778,6 +846,8 @@ const H = {
     const f = state.form, u = state.user;
     if (!BACKEND_ON) {
       ['name', 'dob', 'email', 'phone'].forEach(k => { const v = f['profile.' + k]; if (v != null && String(v).trim()) u[k] = String(v).trim(); });
+      const dest = state.returnTo;
+      if (dest) { state.returnTo = null; showToast('Profile updated'); go(dest); return; }
       showToast('Profile updated');
       rerender();
       return;
@@ -794,6 +864,8 @@ const H = {
       state.busy = null;
       u.name = name; u.phone = phone; u.dob = dob;
       delete f['profile.name']; delete f['profile.dob']; delete f['profile.phone'];
+      const dest = state.returnTo;
+      if (dest) { state.returnTo = null; showToast('Profile updated'); go(dest); return; }
       rerender();
       showToast('Profile updated');
     }).catch(err => {

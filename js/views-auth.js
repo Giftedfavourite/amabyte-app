@@ -149,11 +149,13 @@ function renderFingerprint(p) {
 function renderHome(p = {}) {
   const v = p.variant || 0;
   const cartN = state.cart.reduce((s, it) => s + it.qty, 0);
-  const first = (state.user.name || '').split(' ')[0] || 'there';
+  const first = String(state.user.name || '').trim().split(/\s+/)[0] || '';
   const hour = new Date().getHours();
   const evening = v ? true : hour >= 17;
   const greet = evening ? 'Good Evening' : hour >= 12 ? 'Good Afternoon' : 'Good Morning';
-  const sub = evening ? `Good evening, ${first}! What's for dinner tonight?` : `Hey, ${first}! What would you like to eat today?`;
+  const sub = evening
+    ? (first ? `Good evening, ${first}! What's for dinner tonight?` : "Good evening! What's for dinner tonight?")
+    : (first ? `Hey, ${first}! What would you like to eat today?` : 'Hey there! What would you like to eat today?');
   const cards = v ? HOME_REC : HOME_CARDS;
   const catScreens = [57, 58, 59, 60, 61];
   const promoMain = Object.assign({ off: '30% OFF', title: 'Get 30% OFF on your first order', sub: `Use code ${CLIENT.promoCode || 'SAVE30'} at checkout` }, CLIENT.promos.main || {});
@@ -168,7 +170,7 @@ function renderHome(p = {}) {
         <button class="rbtn" data-act="go" data-id="62" aria-label="Favorites">${ic('heart')}</button>
         <button class="rbtn" data-act="cart-go" aria-label="Cart">${ic('bag')}${cartN ? `<span class="ncount">${cartN}</span>` : ''}</button>
       </div>
-      <div class="home-greet"><h1>${greet}</h1><p>${sub}</p></div>
+      <div class="home-greet"><div><h1>${greet}</h1><p>${sub}</p></div><button class="home-ava" data-act="go" data-id="12" aria-label="Account menu"><img src="${asset('avatar')}" alt=""></button></div>
     </div>
     <div class="sheet home-sheet">
       <div class="scroll-area">
@@ -198,11 +200,14 @@ function renderHome(p = {}) {
 
 function drawerHTML() {
   const item = (icon, label, id, danger = false) => `<button class="drawer-item ${danger ? 'danger' : ''}" data-act="go" data-id="${id}"><span class="dic">${ic(icon)}</span>${label}</button>`;
+  const signedIn = !!state.user.email;
+  const name = String(state.user.name || '').trim();
   return `<div class="overlay">
     <button class="scrim" data-act="close-drawer" aria-label="Close menu"></button>
     <aside class="drawer">
-      <div class="drawer-head"><img src="${asset('avatar')}" alt=""><div><b>${esc(state.user.name)}</b><span>${esc(state.user.email)}</span></div></div>
+      <div class="drawer-head"><img src="${asset('avatar')}" alt=""><div><b>${esc(name || (signedIn ? 'My Account' : 'Welcome'))}</b><span>${esc(state.user.email || 'Log in or sign up')}</span></div></div>
       <div class="drawer-menu">
+        ${signedIn ? '' : item('user', 'Log In / Sign Up', 5)}
         ${item('order', 'My Orders', 14)}
         ${state.isAdmin ? `<button class="drawer-item" data-act="open-admin"><span class="dic">${ic('shield')}</span>Admin Dashboard</button>` : ''}
         ${item('user', 'My Profile', 20)}
@@ -212,7 +217,7 @@ function drawerHTML() {
         ${item('help', 'Help & FAQs', 26)}
         ${item('sliders', 'Settings', 27)}
       </div>
-      <div class="drawer-menu" style="flex:none;padding-top:0">${item('logout', 'Log Out', 30, true)}</div>
+      ${signedIn ? `<div class="drawer-menu" style="flex:none;padding-top:0">${item('logout', 'Log Out', 30, true)}</div>` : ''}
       <div class="drawer-foot">Powered by ${PLATFORM.name} · v${PLATFORM.version}</div>
     </aside>
   </div>`;

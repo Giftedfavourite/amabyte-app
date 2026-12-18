@@ -38,7 +38,7 @@ Nothing client-specific lives in `js/` — everything is derived from `window.CL
 
 Every storefront has two faces:
 
-- **Customer app** (`index.html`) — customers create a real account (name, email, phone, password), log in, place orders that are saved to the database with a real order number (e.g. `GLO-01047`), and follow them in **My Orders / History / Tracking**, including cancelling while the order is still new or being prepared. The status-bar clock shows the real time.
+- **Customer app** (`index.html`) — customers create a real account (name, email, phone, password), log in, place orders that are saved to the database with a real order number (e.g. `GLO-01047`), and follow them in **My Orders / History / Tracking**, including cancelling while the order is still new or being prepared. The status-bar clock shows the real time. Their real name is used everywhere (greeting, menu drawer, profile, orders) — never the email prefix; accounts without a name are asked to add one before ordering. **Log Out** is available on My Profile, in Settings and in the side menu (with a confirmation prompt), and the avatar on the home greeting opens the side menu.
 - **Admin dashboard** (`admin.html`, or **Admin Dashboard** in the app's menu / Settings when signed in as an admin) — the owner logs in with her own email + password and sees every order arrive live: today's orders, New / Preparing / On the way / Delivered counts, today's revenue (cancelled orders excluded), search by order number, customer, phone, email or dish, a tab per status, one-tap status changes (*Start preparing → Send for delivery → Mark delivered*), cancel with confirmation, and **WhatsApp / Call** buttons that contact the customer (WhatsApp opens a chat with the order number prefilled). New orders appear automatically (20-second polling) and the browser-tab title shows `(n)` while new orders are waiting.
 
 It is powered by a free [Supabase](https://supabase.com) project (Postgres + Auth) called directly from the browser — there is no server of your own to run. The project URL and "anon public" key are public by design; the row-level security in `supabase/schema.sql` keeps customers to their own orders while admins see everything.
@@ -75,7 +75,7 @@ Then:
 Notes:
 
 - **Only the `anon public` key goes into `clients/<slug>.js` — never the `service_role` key.**
-- Payments are not charged online. Glorious Kitchen's methods are Pay on Delivery, Bank Transfer and Order & Pay on WhatsApp; after placing an order the customer can send the order summary straight to the kitchen's WhatsApp (+234 915 339 6730).
+- Payments are not charged online. Glorious Kitchen's methods are Pay on Delivery, Bank Transfer and Order & Pay on WhatsApp. After placing an order the customer sees the confirmation screen with a **designed receipt image** — order number, customer name/phone/email/delivery address/payment in a bold navy panel, every cart item with options and line totals, subtotal/VAT/delivery/total and the kitchen's contact line. Tapping **Send receipt on WhatsApp** shares that PNG through the system share sheet (Web Share on the web, a native share bridge in the APK) or downloads it as `Glorious-Kitchen-Receipt-<order>.png` where file sharing isn't available — so the owner receives a beautiful image instead of a wall of text.
 - Give each client its own Supabase project if clients must not see each other's orders — the admin role is per project, so an admin of one storefront in a shared project could read the other storefront's orders.
 
 ## What's inside
@@ -85,6 +85,7 @@ Notes:
 | `index.html`, `styles.css`, `js/` | The customer app (vanilla JS, no build step required for development) |
 | `admin.html` | Admin dashboard for the restaurant owner (login → live orders, stats, status changes) |
 | `js/cloud.js` | Tiny Supabase client (Auth + database over plain `fetch`, no SDK) used by the app and the dashboard |
+| `js/receipt.js` | Canvas receipt designer — paints an order (items, totals, customer details) as a shareable PNG and hands it to WhatsApp / the share sheet |
 | `supabase/schema.sql` | Database tables, order-number trigger, account-deletion function and row-level security rules |
 | `clients/` | One config file per storefront (`window.CLIENT`, `window.BACKEND`); `amabyte.js` is the template |
 | `assets/` | Images, AmaByte logo (`assets/logo-mark.png`, `assets/logo-full.png`), self-hosted fonts and app icons |
@@ -129,7 +130,7 @@ To publish a client, upload its zip to any static host — e.g. drag the unzippe
 
 - Package `com.amabyte.app` (AmaByte) / `com.amabyte.gloriouskitchen` (Glorious Kitchen) — both under the `com.amabyte` namespace, since AmaByte is the owner/publisher. Version 1.0.0 (code 1), minSdk 24 (Android 7.0+), targetSdk 34. Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, because the bundled pages call the online backend (https) once `window.BACKEND` is configured.
 - Each APK bundles only that client's web build offline (`assets/www/`, loaded with `?app=1`); the design's own status bar is shown, the system status bar is hidden, and the hardware back button drives in-app history (exits from the first screen).
-- External links (Order on WhatsApp, `tel:` phone numbers, website/social links on Contact Us) open in the phone's browser or the matching app (e.g. WhatsApp); the bundled app itself stays inside the WebView.
+- External links (Order on WhatsApp, `tel:` phone numbers, website/social links on Contact Us) open in the phone's browser or the matching app (e.g. WhatsApp); the bundled app itself stays inside the WebView. The order receipt PNG is shared through Android's system share sheet (`AmaByte.shareImage` → `ShareProvider` content URI), so the customer can send it to the kitchen on WhatsApp as an image.
 - Both APKs are signed with the same AmaByte platform key: the self-signed demo keystore in `android/keystore/amabyte-release.keystore` (alias/password: `amabyte`). Replace it with your own upload key before publishing to a store.
 - Launcher icons are currently the AmaByte icon for every client; replace `android/res/mipmap-*/ic_launcher*.png` if you want a client-specific icon.
 

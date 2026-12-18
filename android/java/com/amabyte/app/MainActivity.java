@@ -3,22 +3,28 @@ package com.amabyte.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import java.io.File;
+import java.io.FileOutputStream;
 
 public class MainActivity extends Activity {
     private static final String START_URL = "file:///android_asset/www/index.html?app=1";
@@ -68,8 +74,50 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new ShareBridge(), "AmaByte");
         web.loadUrl(START_URL);
         setContentView(web);
+    }
+
+    /** Lets the page hand a generated receipt PNG to Android's share sheet (WhatsApp, etc.). */
+    private class ShareBridge {
+        @JavascriptInterface
+        public boolean shareImage(String dataUrl, String fileName, String text) {
+            try {
+                String b64 = dataUrl == null ? "" : dataUrl;
+                int comma = b64.indexOf(',');
+                if (comma >= 0) b64 = b64.substring(comma + 1);
+                byte[] png = Base64.decode(b64, Base64.DEFAULT);
+                if (png.length == 0) return false;
+                String safe = fileName == null ? "receipt.png" : fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                if (!safe.toLowerCase().endsWith(".png")) safe += ".png";
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.exists() && !dir.mkdirs()) return false;
+                File out = new File(dir, safe);
+                FileOutputStream fos = new FileOutputStream(out);
+                try { fos.write(png); } finally { fos.close(); }
+                final Uri uri = new Uri.Builder().scheme("content").authority(getPackageName() + ".share").appendPath(safe).build();
+                final String caption = text == null ? "" : text;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("image/png");
+                        send.putExtra(Intent.EXTRA_STREAM, uri);
+                        send.putExtra(Intent.EXTRA_TEXT, caption);
+                        send.setClipData(ClipData.newRawUri("receipt", uri));
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        try {
+                            startActivity(Intent.createChooser(send, "Send order receipt"));
+                        } catch (ActivityNotFoundException ignored) {
+                        }
+                    }
+                });
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
     }
 
     private void openExternal(Uri uri) {

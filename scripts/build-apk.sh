@@ -83,12 +83,15 @@ mkdir -p "$BUILD_DIR/stage/assets/www" "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$B
 cp -R "$DIST_DIR/." "$BUILD_DIR/stage/assets/www/"
 cp -R "$ANDROID_DIR/res" "$BUILD_DIR/res"
 printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">%s</string>\n</resources>\n' "$LABEL_XML" > "$BUILD_DIR/res/values/strings.xml"
-sed "s/package=\"com\.amabyte\.app\"/package=\"$PKG\"/" "$ANDROID_DIR/AndroidManifest.xml" > "$BUILD_DIR/AndroidManifest.xml"
-sed "s/^package com\.amabyte\.app;/package $PKG;/" "$ANDROID_DIR/java/com/amabyte/app/MainActivity.java" > "$BUILD_DIR/src/$PKG_PATH/MainActivity.java"
-if ! grep -q "package $PKG;" "$BUILD_DIR/src/$PKG_PATH/MainActivity.java"; then
-  echo "Failed to rewrite the MainActivity package to $PKG"
-  exit 1
-fi
+sed -e "s/package=\"com\.amabyte\.app\"/package=\"$PKG\"/" -e "s/com\.amabyte\.app\.share/$PKG.share/g" "$ANDROID_DIR/AndroidManifest.xml" > "$BUILD_DIR/AndroidManifest.xml"
+for JAVA_SRC in "$ANDROID_DIR/java/com/amabyte/app/"*.java; do
+  JAVA_NAME="$(basename "$JAVA_SRC")"
+  sed "s/^package com\.amabyte\.app;/package $PKG;/" "$JAVA_SRC" > "$BUILD_DIR/src/$PKG_PATH/$JAVA_NAME"
+  if ! grep -q "package $PKG;" "$BUILD_DIR/src/$PKG_PATH/$JAVA_NAME"; then
+    echo "Failed to rewrite the package of $JAVA_NAME to $PKG"
+    exit 1
+  fi
+done
 
 echo "[2/8] Compiling resources"
 "$BT/aapt2" compile --dir "$BUILD_DIR/res" -o "$BUILD_DIR/res.zip"
@@ -112,7 +115,7 @@ echo "[4/8] Adding web assets and compiling Java sources"
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 8 -target 8 -Xlint:-options \
   -classpath "$ANDROID_JAR" -d "$BUILD_DIR/classes" \
   "$BUILD_DIR/gen/$PKG_PATH/R.java" \
-  "$BUILD_DIR/src/$PKG_PATH/MainActivity.java"
+  "$BUILD_DIR/src/$PKG_PATH/"*.java
 
 echo "[5/8] Dexing"
 ( cd "$BUILD_DIR/classes" && "$JAVA_HOME/bin/jar" cf "$BUILD_DIR/classes.jar" . )

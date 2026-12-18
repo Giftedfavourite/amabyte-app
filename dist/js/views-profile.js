@@ -4,22 +4,28 @@
 function renderProfile() {
   const u = state.user;
   const val = (k, d) => state.form[k] ?? d;
+  const name = String(u.name || '').trim();
+  const needName = BACKEND_ON && !name;
   return `<div class="scr">${hdr('My Profile')}
     <div class="sheet">
       <div class="profile-avatar">
-        <img src="${asset('avatar')}" alt="${esc(u.name)}">
+        <img src="${asset('avatar')}" alt="${esc(name || 'Avatar')}">
         <button class="cam" data-act="toast" data-msg="Choose a new photo" aria-label="Change photo">${ic('cam')}</button>
       </div>
-      <div class="form-title" style="text-align:center">${esc(u.name)}</div>
-      <p class="form-sub" style="text-align:center">Keep your personal details up to date.</p>
+      <div class="form-title" style="text-align:center">${esc(name || 'My Profile')}</div>
+      <p class="form-sub" style="text-align:center">${needName ? 'Add your full name so the kitchen knows who the order is from.' : 'Keep your personal details up to date.'}</p>
       <div class="fgroup mt10">
         ${fInput('Full name', 'user', 'profile.name', val('profile.name', u.name))}
         ${fInput('Date of birth', 'clock', 'profile.dob', val('profile.dob', u.dob))}
         ${fInput('Email', 'mail', 'profile.email', val('profile.email', u.email), 'email')}
         ${fInput('Mobile Number', 'phone', 'profile.phone', val('profile.phone', u.phone), 'tel')}
       </div>
-      <div class="foot-cta"><button class="btn btn-blue btn-block" data-act="profile-save" ${state.busy === 'profile' ? 'disabled' : ''}>${state.busy === 'profile' ? 'Saving…' : 'Save Changes'}</button></div>
+      <div class="foot-cta">
+        <button class="btn btn-blue btn-block" data-act="profile-save" ${state.busy === 'profile' ? 'disabled' : ''}>${state.busy === 'profile' ? 'Saving…' : 'Save Changes'}</button>
+        ${!BACKEND_ON || u.email ? `<button class="btn btn-logout btn-block" data-act="logout-ask">${ic('logout')} Log Out</button>` : ''}
+      </div>
     </div>
+    ${state.modal === 'logout' ? logoutModalHTML() : ''}
   </div>`;
 }
 
@@ -184,11 +190,12 @@ function renderSettings() {
         ${row('lock', 'Password Settings', 'Change your account password', 'data-act="go" data-id="29"')}
         ${row('card', 'Payment Methods', 'Manage cards and wallets', 'data-act="go" data-id="23"')}
         ${row('help', 'Help & Support', 'FAQs and contact options', 'data-act="go" data-id="72"')}
+        ${!BACKEND_ON || state.user.email ? row('logout', 'Log Out', 'Sign out of your account on this device', 'data-act="logout-ask"') : ''}
         ${row('doc', 'Terms & Privacy', 'Read our policies', 'data-act="toast" data-msg="Opening Terms & Privacy…"')}
         ${row('trash', 'Delete Account', 'Permanently remove your account', 'data-act="delete-ask"', true)}
       </div>
     </div>
-    ${state.modal === 'delete' ? deleteModalHTML() : ''}
+    ${state.modal === 'delete' ? deleteModalHTML() : state.modal === 'logout' ? logoutModalHTML() : ''}
   </div>`;
 }
 

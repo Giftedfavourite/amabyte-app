@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'vbc0396160f';
+const VERSION = 'vd04556d135';
 const CACHE = 'amabyte-' + VERSION;
 const PRECACHE = [
   "./",
@@ -56,6 +56,7 @@ const PRECACHE = [
   "./js/app.js",
   "./js/cloud.js",
   "./js/core.js",
+  "./js/receipt.js",
   "./js/views-auth.js",
   "./js/views-menu.js",
   "./js/views-orders.js",
